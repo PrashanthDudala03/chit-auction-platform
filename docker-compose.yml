@@ -1,0 +1,97 @@
+services:
+  postgres:
+    image: postgres:15-alpine
+    container_name: chit-postgres
+    environment:
+      POSTGRES_USER: chit_admin
+      POSTGRES_PASSWORD: chit_secure_password_2024
+      POSTGRES_DB: postgres
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U chit_admin -d postgres"]
+      interval: 3s
+      timeout: 5s
+      retries: 10
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./postgres-init:/docker-entrypoint-initdb.d
+
+  auth:
+    build: ./auth
+    container_name: chit-auth
+    ports:
+      - "8001:8000"
+    environment:
+      - DB_NAME=auth_db
+      - DB_USER=chit_admin
+      - DB_PASSWORD=chit_secure_password_2024
+      - DB_HOST=postgres
+      - DB_PORT=5432
+      - JWT_SECRET=your-super-secret-jwt-key-change-this-in-production-12345
+      - DJANGO_SECRET_KEY=your-django-secret-key-change-this-in-production-67890
+      - DEBUG=True
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: on-failure:3
+
+  chit:
+    build: ./chit
+    container_name: chit-chit
+    ports:
+      - "8002:8000"
+    environment:
+      - DB_NAME=chit_db
+      - DB_USER=chit_admin
+      - DB_PASSWORD=chit_secure_password_2024
+      - DB_HOST=postgres
+      - DB_PORT=5432
+      - JWT_SECRET=your-super-secret-jwt-key-change-this-in-production-12345
+      - DJANGO_SECRET_KEY=your-django-secret-key-change-this-in-production-67890
+      - AUTH_SERVICE_URL=http://auth:8000
+      - DEBUG=True
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: on-failure:3
+
+  auction:
+    build: ./auction
+    container_name: chit-auction
+    ports:
+      - "8003:8000"
+    environment:
+      - DB_NAME=auction_db
+      - DB_USER=chit_admin
+      - DB_PASSWORD=chit_secure_password_2024
+      - DB_HOST=postgres
+      - DB_PORT=5432
+      - JWT_SECRET=your-super-secret-jwt-key-change-this-in-production-12345
+      - DJANGO_SECRET_KEY=your-django-secret-key-change-this-in-production-67890
+      - AUTH_SERVICE_URL=http://auth:8000
+      - DEBUG=True
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: on-failure:3
+
+  frontend:
+    build: ./frontend
+    container_name: chit-frontend
+    ports:
+      - "3000:3000"
+    depends_on:
+      - auth
+      - chit
+      - auction
+    environment:
+      - VITE_API_URL=http://localhost
+      - VITE_AUTH_API_URL=http://localhost:8001
+      - VITE_CHIT_API_URL=http://localhost:8002
+      - VITE_AUCTION_API_URL=http://localhost:8003
+    volumes:
+      - ./frontend/src:/app/src
+
+volumes:
+  postgres_data:
